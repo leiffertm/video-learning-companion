@@ -1,7 +1,8 @@
 import yt_dlp
 import cv2
 from pathlib import Path
-
+from youtube_transcript_api import YouTubeTranscriptApi
+import re
 class VideoProcessor:
     def __init__(self, output_dir="downloads"):
         self.output_dir = Path(output_dir)
@@ -45,10 +46,47 @@ class VideoProcessor:
         cap.release()
         return frames
 
+    def get_transcript(self, youtube_url):
+        """Get transcript with timestamps"""
+        video_id = self._extract_video_id(youtube_url)
+        
+        try:
+            api = YouTubeTranscriptApi()
+            transcript = api.fetch(video_id)
+            return transcript
+        except Exception as e:
+            print(f"Could not fetch transcript: {e}")
+            return None
+    
+    def _extract_video_id(self, url):
+        """Extract video ID from various YouTube URL formats"""
+        patterns = [
+            r'(?:v=|\/)([0-9A-Za-z_-]{11}).*',
+            r'(?:embed\/)([0-9A-Za-z_-]{11})',
+            r'^([0-9A-Za-z_-]{11})$'
+        ]
+        
+        for pattern in patterns:
+            match = re.search(pattern, url)
+            if match:
+                return match.group(1)
+        
+        raise ValueError(f"Could not extract video ID from URL: {url}")
+
 if __name__ == "__main__":
-    # Test with a short video
     processor = VideoProcessor()
-    video_path, info = processor.download_video("https://www.youtube.com/watch?v=jLOuMXnM5wk")
+    
+    url = "https://www.youtube.com/watch?v=jLOuMXnM5wk"
+    
+    # Download and extract frames
+    video_path, info = processor.download_video(url)
     print(f"Downloaded: {info['title']}")
+    
     frames = processor.extract_frames(video_path, interval_seconds=10)
     print(f"Extracted {len(frames)} frames")
+    
+    # Get transcript
+    transcript = processor.get_transcript(url)
+    if transcript:
+        print(f"Got transcript with {len(transcript)} segments")
+        print(f"First segment: {transcript[0]}")
