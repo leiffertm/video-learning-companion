@@ -93,6 +93,14 @@
         <div id="step1">
             <input type="text" id="urlInput" placeholder="Paste YouTube URL here" 
                    value="https://www.youtube.com/watch?v=jLOuMXnM5wk">
+            
+            <label for="intervalSelect" style="display:block; margin-top:10px; color:#666;">Frame extraction:</label>
+            <select id="intervalSelect" style="padding:12px; margin:10px 0; font-size:16px; width:100%; border:1px solid #ddd; border-radius:4px;">
+                <option value="30">Quick Overview (~10-15 frames, cheaper)</option>
+                <option value="10" selected>Detailed Analysis (~30-50 frames)</option>
+                <option value="5">Frame-by-frame (~60-100 frames, expensive)</option>
+            </select>
+            
             <button id="processBtn" onclick="processVideo()">Process Video</button>
         </div>
 
@@ -130,7 +138,7 @@
                 const response = await fetch('http://127.0.0.1:5000/process-video', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({url: url})
+                    body: JSON.stringify({url: url, interval_seconds: parseInt(intervalSelect.value)})
                 });
 
                 const data = await response.json();
@@ -183,9 +191,10 @@
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
-                        video_id: currentVideoId,
-                        question: question
-                    })
+                    video_id: currentVideoId,
+                    question: question,
+                    interval_seconds: parseInt(document.getElementById('intervalSelect').value)
+})
                 });
 
                 const data = await response.json();
@@ -203,7 +212,7 @@
                 statusDiv.className = 'status error';
                 statusDiv.textContent = `Error: ${error.message}`;
             } finally {
-                askBtn.disabled = true;
+                askBtn.disabled = false;
             }
         }
     </script>

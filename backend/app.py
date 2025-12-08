@@ -4,7 +4,7 @@ import cv2
 import base64
 import os
 from anthropic import Anthropic
-
+from flask_cors import CORS
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -16,12 +16,14 @@ if not api_key:
 client = Anthropic(api_key=api_key)
 
 app = Flask(__name__)
+CORS(app)
 processor = VideoProcessor()
 
 @app.route('/process-video', methods=['POST'])
 def process_video():
     data = request.get_json()
     url = data.get('url')
+    interval_seconds = data.get('interval_seconds', 30)
     
     if not url:
         return jsonify({'error': 'No URL provided'}), 400
@@ -30,8 +32,25 @@ def process_video():
         # Download video
         video_path, info = processor.download_video(url)
         
-        # Extract frames
-        frames = processor.extract_frames(video_path, interval_seconds=10)
+        # Calculate smart interval based on video duration
+        cap = cv2.VideoCapture(str(video_path))
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        duration_seconds = total_frames / fps if fps > 0 else 0
+        cap.release()
+        
+        # Target max 20 frames
+        target_max_frames = 20
+        estimated_frames = duration_seconds / interval_seconds
+        
+        # If we'd get too many frames, increase interval
+        if estimated_frames > target_max_frames:
+            adjusted_interval = duration_seconds / target_max_frames
+        else:
+            adjusted_interval = interval_seconds
+        
+        # Extract frames with adjusted interval
+        frames = processor.extract_frames(str(video_path), interval_seconds=adjusted_interval)
         
         # Encode frames as base64
         encoded_frames = []
@@ -61,6 +80,7 @@ def ask_question():
     data = request.get_json()
     video_id = data.get('video_id')
     question = data.get('question')
+    interval_seconds = data.get('interval_seconds', 10) 
     
     if not video_id or not question:
         return jsonify({'error': 'video_id and question required'}), 400
@@ -72,7 +92,7 @@ def ask_question():
             return jsonify({'error': 'Video not found. Process it first with /process-video'}), 404
         
         # Extract frames and transcript
-        frames = processor.extract_frames(str(video_path), interval_seconds=10)
+        frames = processor.extract_frames(str(video_path), interval_seconds=interval_seconds)
         transcript_data = processor.get_transcript(f"https://www.youtube.com/watch?v={video_id}")
         
         # Build message content for Claude
@@ -84,7 +104,8 @@ def ask_question():
                 content[0]["text"] += f"[{segment.start:.1f}s] {segment.text}\n"
         
         # Add frames as images
-        for frame_data in frames[:10]:  # Limit to first 10 frames
+        max_frames = min(len(frames), 20)
+        for frame_data in frames[:max_frames]:  
             _, buffer = cv2.imencode('.jpg', frame_data['frame'])
             b64_frame = base64.b64encode(buffer).decode('utf-8')
             content.append({
@@ -105,7 +126,7 @@ def ask_question():
         
         return jsonify({
             'answer': message.content[0].text,
-            'frames_sent': min(10, len(frames))
+            'frames_sent': max_frames
         })
     
     except Exception as e:
