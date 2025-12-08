@@ -10,7 +10,7 @@ AI-powered tool that lets you ask questions about YouTube videos. Built with Fla
 - ✅ Works with or without transcripts (analyzes frames directly)
 
 ## Demo
-![Working Demo](screenshot.png)
+![Working Demo](Screenshot.png)
 
 ## Setup
 
